@@ -55,6 +55,8 @@ After the stack is up:
 
 Pin image tags in `deploy.yaml` (`stalwart.tag`, `bulwark.tag`) instead of floating `latest` for production.
 
+Stalwart stays on 0.16 for now. Moving to 1.x is a migration, and it waits on Nextcloud Mail supporting OIDC sign-in. See [docs/stalwart-1x-upgrade.md](docs/stalwart-1x-upgrade.md).
+
 Set `bulwark.enabled: false` to run Stalwart without webmail.
 
 ## Backups
