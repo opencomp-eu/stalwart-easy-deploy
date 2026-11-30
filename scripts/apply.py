@@ -821,7 +821,7 @@ JMAP_URLS = (
     "http://127.0.0.1:8080/jmap",
     "http://127.0.0.1:8080/api",
 )
-# Stalwart 0.16 ships WebUI 1.x. The default Application URL follows GitHub
+# Stalwart 0.16 ships WebUI 1.x (drop this pin on 1.x, see docs/stalwart-1x-upgrade.md). The default Application URL follows GitHub
 # "latest", which became WebUI 2.x when Stalwart 1.0 shipped. That bundle
 # refuses to sign in unless the provider advertises client-metadata documents,
 # which neither 0.16 nor Kanidm does. Pin the last 1.x bundle instead.
