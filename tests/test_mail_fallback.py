@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from scripts.mail_fallback import (
-    COEXISTENCE_SPF,
     MICROSOFT_ROUTE,
     STANDALONE_SPF,
     fallback_route_expression,
@@ -71,11 +70,21 @@ def test_plan_turns_fallback_off_without_touching_a_clean_server():
     assert MICROSOFT_ROUTE not in changes["route_expression"]["match"]["0"]["then"]
 
 
-def test_spf_includes_microsoft_only_while_fallback_is_on():
+def test_spf_lists_this_server_by_address_while_fallback_is_on():
     plain = {"stalwart": {"domain": "example.com"}}
     shared = {
         "stalwart": {"domain": "example.com"},
         "mail": {"fallback": {"host": "example-com.mail.protection.outlook.com"}},
     }
     assert spf_value(plain) == STANDALONE_SPF
-    assert spf_value(shared) == COEXISTENCE_SPF
+    assert spf_value(plain, server_ipv4="203.0.113.7") == STANDALONE_SPF
+    # The MX still points at Microsoft, so mx would not cover this server.
+    assert spf_value(shared) is None
+    assert (
+        spf_value(shared, server_ipv4="203.0.113.7")
+        == "v=spf1 ip4:203.0.113.7 include:spf.protection.outlook.com -all"
+    )
+    assert (
+        spf_value(shared, server_ipv4="203.0.113.7", server_ipv6="2001:db8::7")
+        == "v=spf1 ip4:203.0.113.7 ip6:2001:db8::7 include:spf.protection.outlook.com -all"
+    )

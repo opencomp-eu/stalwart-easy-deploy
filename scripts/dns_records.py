@@ -15,9 +15,9 @@ from pathlib import Path
 import yaml
 
 if __package__:
-    from scripts.mail_fallback import spf_value
+    from scripts.mail_fallback import COEXISTENCE_SPF_TEMPLATE, spf_value
 else:
-    from mail_fallback import spf_value
+    from mail_fallback import COEXISTENCE_SPF_TEMPLATE, spf_value
 
 
 def dns_records(
@@ -25,6 +25,8 @@ def dns_records(
     *,
     dkim_txt: str | None = None,
     dkim_selector: str = "default",
+    server_ipv4: str | None = None,
+    server_ipv6: str | None = None,
 ) -> dict:
     stalwart = config.get("stalwart") or {}
     bulwark = config.get("bulwark") or {}
@@ -37,6 +39,19 @@ def dns_records(
     if bulwark.get("enabled", True):
         webmail = str(bulwark.get("domain") or "").strip().rstrip(".")
 
+    spf = spf_value(config, server_ipv4=server_ipv4, server_ipv6=server_ipv6)
+    spf_record: dict = {"purpose": "spf", "type": "TXT", "name": domain, "value": spf}
+    if spf != "v=spf1 mx -all":
+        spf_record["comment"] = (
+            "Microsoft fallback is on, so the MX still points at Microsoft and mx does not "
+            "authorise this server. List its address until the MX moves here, then use "
+            "v=spf1 mx -all."
+        )
+        if spf is None:
+            spf_record["status"] = "pending"
+            spf_record["template"] = COEXISTENCE_SPF_TEMPLATE
+            spf_record["fill_from"] = "server_ipv4"
+
     records: list[dict] = [
         _address("mail-a", "A", hostname, "server_ipv4"),
         _address("mail-aaaa", "AAAA", hostname, "server_ipv6"),
@@ -47,22 +62,7 @@ def dns_records(
             "priority": 10,
             "value": hostname,
         },
-        {
-            "purpose": "spf",
-            "type": "TXT",
-            "name": domain,
-            "value": spf_value(config),
-            **(
-                {
-                    "comment": (
-                        "While the MX still points at Microsoft, add this server's ip4: as well. "
-                        "mx does not authorise the workspace until the MX itself points here."
-                    )
-                }
-                if spf_value(config) != "v=spf1 mx -all"
-                else {}
-            ),
-        },
+        spf_record,
         {
             "purpose": "dmarc",
             "type": "TXT",
@@ -114,12 +114,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default="deploy.yaml", help="Path to deploy.yaml")
     parser.add_argument("--dkim-txt", default=None, help="DKIM TXT value from Stalwart, if it already exists")
     parser.add_argument("--dkim-selector", default="default")
+    parser.add_argument("--server-ipv4", default=None, help="Public IPv4 of this server, for SPF during Microsoft fallback")
+    parser.add_argument("--server-ipv6", default=None, help="Public IPv6 of this server, for SPF during Microsoft fallback")
     parser.add_argument("--compact", action="store_true")
     args = parser.parse_args(argv)
 
     path = Path(args.config)
     config = yaml.safe_load(path.read_text()) or {}
-    payload = dns_records(config, dkim_txt=args.dkim_txt, dkim_selector=args.dkim_selector)
+    payload = dns_records(
+        config,
+        dkim_txt=args.dkim_txt,
+        dkim_selector=args.dkim_selector,
+        server_ipv4=args.server_ipv4,
+        server_ipv6=args.server_ipv6,
+    )
     json.dump(payload, sys.stdout, indent=None if args.compact else 2)
     sys.stdout.write("\n")
     return 0

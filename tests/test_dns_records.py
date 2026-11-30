@@ -27,6 +27,7 @@ def test_dns_records_leave_dkim_pending_until_a_key_exists():
         "value": "mail.example.com",
     }
     assert by_purpose["spf"]["value"] == "v=spf1 mx -all"
+    assert "comment" not in by_purpose["spf"]
     shared = dns_records(
         {
             "stalwart": {"hostname": "mail.example.com", "domain": "example.com"},
@@ -34,7 +35,20 @@ def test_dns_records_leave_dkim_pending_until_a_key_exists():
         }
     )
     shared_spf = next(record for record in shared["records"] if record["purpose"] == "spf")
-    assert shared_spf["value"] == "v=spf1 mx include:spf.protection.outlook.com -all"
+    assert shared_spf["value"] is None
+    assert shared_spf["status"] == "pending"
+    assert shared_spf["fill_from"] == "server_ipv4"
+    assert "ip4:{server_ipv4}" in shared_spf["template"]
+    known = dns_records(
+        {
+            "stalwart": {"hostname": "mail.example.com", "domain": "example.com"},
+            "mail": {"fallback": {"host": "example-com.mail.protection.outlook.com"}},
+        },
+        server_ipv4="203.0.113.7",
+    )
+    known_spf = next(record for record in known["records"] if record["purpose"] == "spf")
+    assert known_spf["value"] == "v=spf1 ip4:203.0.113.7 include:spf.protection.outlook.com -all"
+    assert "status" not in known_spf
     assert by_purpose["dmarc"]["name"] == "_dmarc.example.com"
     assert by_purpose["dkim"]["status"] == "pending"
     assert by_purpose["dkim"]["value"] is None

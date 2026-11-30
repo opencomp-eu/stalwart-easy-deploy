@@ -22,7 +22,9 @@ DEFAULT_MICROSOFT_CIDRS = (
     "2a01:111:f403::/48",
 )
 MICROSOFT_ROUTE = "microsoft"
-COEXISTENCE_SPF = "v=spf1 mx include:spf.protection.outlook.com -all"
+# While the MX still points at Microsoft, ``mx`` names only Microsoft's hosts,
+# which the include already covers. This server must be listed by address.
+COEXISTENCE_SPF_TEMPLATE = "v=spf1 ip4:{server_ipv4} include:spf.protection.outlook.com -all"
 STANDALONE_SPF = "v=spf1 mx -all"
 
 
@@ -68,10 +70,24 @@ def fallback_settings(config: dict) -> dict | None:
     }
 
 
-def spf_value(config: dict) -> str:
-    if fallback_settings(config):
-        return COEXISTENCE_SPF
-    return STANDALONE_SPF
+def spf_value(
+    config: dict,
+    *,
+    server_ipv4: str | None = None,
+    server_ipv6: str | None = None,
+) -> str | None:
+    """SPF for the mail domain, or None while fallback is on and this
+    server's address is not known yet."""
+    if not fallback_settings(config):
+        return STANDALONE_SPF
+    mechanisms = []
+    if server_ipv4:
+        mechanisms.append(f"ip4:{server_ipv4.strip()}")
+    if server_ipv6:
+        mechanisms.append(f"ip6:{server_ipv6.strip()}")
+    if not mechanisms:
+        return None
+    return " ".join(["v=spf1", *mechanisms, "include:spf.protection.outlook.com", "-all"])
 
 
 def _microsoft_source_expr(cidrs: tuple[str, ...]) -> str:

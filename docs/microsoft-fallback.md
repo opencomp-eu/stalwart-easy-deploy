@@ -24,13 +24,13 @@ mail:
 
 Those networks are the Exchange Online Protection ranges published by Microsoft (worldwide endpoint id 10, recorded 2026-10-17). Replace them with `mail.fallback.source_cidrs` if a loop test shows a new range.
 
-SPF while this is on must authorise both servers:
+SPF while this is on must authorise both servers. The MX still points at Microsoft, so `mx` names only Microsoft's hosts. List this server by address:
 
 ```text
-v=spf1 mx include:spf.protection.outlook.com -all
+v=spf1 ip4:WORKSPACE_IPV4 include:spf.protection.outlook.com -all
 ```
 
-`scripts/dns_records.py` prints that form when fallback is enabled, and `v=spf1 mx -all` when it is not.
+Add `ip6:WORKSPACE_IPV6` too if the server sends over IPv6. `python3 scripts/dns_records.py --server-ipv4 WORKSPACE_IPV4` prints that form when fallback is enabled. Without the address the SPF record is `pending`. When the MX moves to this server, SPF goes back to `v=spf1 mx -all`, which is what the script prints when fallback is off.
 
 ## Who has a mailbox
 
