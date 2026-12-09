@@ -1,4 +1,5 @@
-# Generated runtime state
+# Operator config and generated runtime state
+deploy.yaml
 .stalwart-easy-deploy/
 compose/.env
 
