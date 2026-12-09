@@ -11,6 +11,9 @@ import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DEPLOY_PATH = PROJECT_ROOT / "deploy.yaml"
+# AGPL-only Stalwart build; keep in step with scripts/apply.py and deploy.yaml.example.
+STALWART_DEFAULT_IMAGE = "ghcr.io/opencomp-eu/stalwart"
+STALWART_DEFAULT_TAG = "v0.16.27-agpl"
 
 
 def load_or_init(path: Path = DEFAULT_DEPLOY_PATH) -> dict:
@@ -50,8 +53,8 @@ def update_from_wizard(
     stalwart = config.setdefault("stalwart", {})
     stalwart["hostname"] = hostname
     stalwart["domain"] = domain
-    stalwart.setdefault("image", "docker.io/stalwartlabs/stalwart")
-    stalwart.setdefault("tag", "v0.16.20")
+    stalwart.setdefault("image", STALWART_DEFAULT_IMAGE)
+    stalwart.setdefault("tag", STALWART_DEFAULT_TAG)
     stalwart["data_dir"] = data_dir.rstrip("/")
     if recovery_admin_password:
         stalwart["recovery_admin_password"] = recovery_admin_password

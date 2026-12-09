@@ -36,6 +36,8 @@ def test_update_from_wizard_writes_deploy_yaml(tmp_path: Path):
     assert data["proxy"]["mode"] == "integrate"
     assert data["proxy"]["integrate"]["network"] == "easydeploy-net"
     assert data["ports"]["smtp"] == 25
+    assert data["stalwart"]["image"] == "ghcr.io/opencomp-eu/stalwart"
+    assert data["stalwart"]["tag"].endswith("-agpl")
 
 
 def test_update_from_wizard_omits_empty_password(tmp_path: Path):
@@ -55,3 +57,22 @@ def test_update_from_wizard_omits_empty_password(tmp_path: Path):
     assert "recovery_admin_password" not in data["stalwart"]
     assert data["bulwark"]["enabled"] is False
     assert data["proxy"]["mode"] == "standalone"
+
+
+def test_update_from_wizard_keeps_image_override(tmp_path: Path):
+    path = tmp_path / "deploy.yaml"
+    path.write_text("stalwart:\n  image: docker.io/stalwartlabs/stalwart\n  tag: v0.16.27\n")
+    update_from_wizard(
+        hostname="mail.example.org",
+        domain="example.org",
+        data_dir="/data/stalwart",
+        bulwark_enabled=False,
+        bulwark_domain="webmail.example.org",
+        bulwark_data_dir="/data/bulwark",
+        recovery_admin_password=None,
+        proxy_mode="standalone",
+        path=path,
+    )
+    data = yaml.safe_load(path.read_text())
+    assert data["stalwart"]["image"] == "docker.io/stalwartlabs/stalwart"
+    assert data["stalwart"]["tag"] == "v0.16.27"

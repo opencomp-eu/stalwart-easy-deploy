@@ -53,7 +53,7 @@ After the stack is up:
 - **`/var/lib/stalwart`** (default) — Stalwart config (`etc/`) and mail data (`data/`).
 - **`/var/lib/bulwark`** (default) — Bulwark settings, admin config, and telemetry.
 
-Pin image tags in `deploy.yaml` (`stalwart.tag`, `bulwark.tag`) instead of floating `latest` for production.
+Pin image tags in `deploy.yaml` (`stalwart.tag`, `bulwark.tag`) instead of floating `latest` for production. Stalwart comes from our own AGPL-only build; see [Why our own Stalwart image](#why-our-own-stalwart-image).
 
 Stalwart stays on 0.16 for now. Moving to 1.x is a migration, and it waits on Nextcloud Mail supporting OIDC sign-in. See [docs/stalwart-1x-upgrade.md](docs/stalwart-1x-upgrade.md).
 
@@ -232,6 +232,16 @@ Back up:
 uv sync --dev
 uv run pytest
 ```
+
+## Why our own Stalwart image
+
+The kit runs `ghcr.io/opencomp-eu/stalwart:<version>-agpl` by default, not the official `docker.io/stalwartlabs/stalwart`. The official image is compiled with Stalwart's `enterprise` cargo feature, which links in code under the proprietary Stalwart Enterprise License. That code stays in the binary even when no licence key is set. The OpenComp workspace promises to run only open-source software, so we build the same upstream release from source without that feature. The result contains only AGPL-3.0 code.
+
+- Recipe: [image/stalwart-agpl/Dockerfile](image/stalwart-agpl/Dockerfile) is the upstream Dockerfile with the feature list `sqlite postgres mysql rocks s3 redis azure nats` (upstream's list minus `enterprise`). The build fails if `enterprise` is requested or enterprise licence code ends up in the binary.
+- CI: [.github/workflows/stalwart-image.yml](.github/workflows/stalwart-image.yml) builds `linux/amd64` and `linux/arm64` and pushes the multi-arch tag. It runs when `stalwart.tag` in `deploy.yaml.example` changes (`v0.16.27-agpl` builds upstream `v0.16.27`), or by hand with a version input.
+- To upgrade Stalwart: change `stalwart.tag` in `deploy.yaml.example` and the `STALWART_DEFAULT_TAG` constants in `scripts/apply.py` and `scripts/config_edit.py`, merge, and wait for the image before running `update.sh`. Renovate does not see upstream releases for this image.
+- Nothing the kit uses needs the enterprise feature. Without a licence key the official image already runs as the community edition. The features that are missing are multi-tenancy, SCIM provisioning, the LLM spam classifier and AI APIs, stored traces and metrics with live telemetry and alerts, masked email, undelete and retention policies, per-domain directories, and custom logos.
+- To use the official image anyway, set `stalwart.image: docker.io/stalwartlabs/stalwart` and `stalwart.tag: "v0.16.27"` in `deploy.yaml`. `apply.sh` prints a note when you do.
 
 ## Licence
 

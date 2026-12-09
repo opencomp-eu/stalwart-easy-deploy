@@ -1,11 +1,13 @@
 # Upgrading to Stalwart 1.x
 
-The kit stays on Stalwart 0.16 (`stalwart.tag: "v0.16.27"`) for now. This page
+The kit stays on Stalwart 0.16 (`stalwart.tag: "v0.16.27-agpl"`, our AGPL-only build of upstream v0.16.27) for now. This page
 records why and what an upgrade needs, so it can be planned when the blocker is
 gone.
 
-**Do not merge the Renovate PR for `docker.io/stalwartlabs/stalwart` 1.x.** A
-tag bump alone breaks existing servers.
+**Do not bump `stalwart.tag` to 1.x** (and do not merge a Renovate PR that
+does). A tag bump alone breaks existing servers. The 1.x build also needs the
+AGPL image recipe in `image/stalwart-agpl/` rechecked against upstream's 1.x
+Dockerfile and feature list.
 
 Last reviewed: 2026-11-30, against Stalwart v1.2.2.
 
