@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -1254,6 +1255,79 @@ def reload_stalwart_security(config: dict, secrets: dict, *, warn: bool = True) 
     return SecurityReload(settings_ok=settings_ok, blocked_ok=blocked_ok)
 
 
+SUBMISSION_LISTENER = {
+    "name": "submission",
+    "bind": {"[::]:587": True},
+    "protocol": "smtp",
+    "useTls": True,
+    "tlsImplicit": False,
+}
+
+
+def _listener_ports(listener: dict) -> set[int]:
+    ports: set[int] = set()
+    for address in (listener.get("bind") or {}):
+        _, _, port = str(address).rpartition(":")
+        if port.isdigit():
+            ports.add(int(port))
+    return ports
+
+
+def submission_listener_plan(listeners: list[dict]) -> dict | None:
+    """Payload for a STARTTLS submission listener on 587, or None if one exists.
+
+    Stalwart's built-in listeners cover 25, 465, 993, 995, 4190, 443 and 8080
+    but not 587, although compose publishes it. Its SMTP rules treat every
+    port other than 25 as submission (auth required, offered only after TLS),
+    so the listener needs no extra settings.
+    """
+    for listener in listeners:
+        if isinstance(listener, dict) and 587 in _listener_ports(listener):
+            return None
+    payload = dict(SUBMISSION_LISTENER)
+    names = {str(item.get("name")) for item in listeners if isinstance(item, dict)}
+    if payload["name"] in names:
+        payload["name"] = "submission-587"
+    return payload
+
+
+def smtp_banner_ok(port: int, *, host: str = "127.0.0.1", timeout: float = 5.0) -> bool:
+    """True when something answers with an SMTP 220 greeting.
+
+    Docker's port proxy accepts the connection even when nothing listens in
+    the container, so connecting alone proves nothing.
+    """
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            return sock.recv(512).startswith(b"220")
+    except OSError:
+        return False
+
+
+def ensure_submission_listener(config: dict, secrets: dict) -> None:
+    try:
+        payload = submission_listener_plan(_jmap_list(config, secrets, "NetworkListener"))
+        if payload is None:
+            return
+        created = _jmap_ok(
+            _jmap(config, secrets, [["x:NetworkListener/set", {"create": {"submission": payload}}, "l"]]),
+            "l",
+        )
+        if created.get("notCreated"):
+            raise RuntimeError(str(created["notCreated"]))
+    except RuntimeError as exc:
+        print(f"Warning: could not add the port 587 submission listener: {exc}", file=sys.stderr)
+        return
+    print("  Added SMTP submission listener on port 587 (STARTTLS)")
+    host_port = int((config.get("ports") or {}).get("submission", 587))
+    if smtp_banner_ok(host_port):
+        return
+    print("  Listener did not hot-load; restarting stalwart…")
+    if restart_stalwart_and_wait(config, secrets) and not smtp_banner_ok(host_port):
+        print(f"Warning: nothing answers SMTP on port {host_port} after restart", file=sys.stderr)
+
+
 def protect_caddy_from_autoban(
     config: dict, secrets: dict, *, clear_all_blocks: bool = False
 ) -> None:
@@ -1983,6 +2057,7 @@ def reconcile_runtime(skip_pull: bool = False) -> None:
     if repair_stack_networks(config):
         restart_stalwart_and_wait(config, secrets)
     protect_caddy_from_autoban(config, secrets)
+    ensure_submission_listener(config, secrets)
     apply_kanidm_directory(config, secrets)
     pin_webui_bundle(config, secrets)
     apply_mail_fallback(config, secrets)

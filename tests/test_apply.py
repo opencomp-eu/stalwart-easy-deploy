@@ -1504,3 +1504,94 @@ def test_apply_kanidm_directory_missing_bind_secret_raises(tmp_path, monkeypatch
     with pytest.raises(RuntimeError, match="LDAP bind secret"):
         apply_kanidm_directory(_base_config(), {})
 
+
+
+def _listener(name, port, implicit=False):
+    return {"id": f"id-{name}", "name": name, "bind": {f"[::]:{port}": True}, "protocol": "smtp", "tlsImplicit": implicit}
+
+
+def test_submission_listener_plan_adds_587_when_missing():
+    from scripts.apply import submission_listener_plan
+
+    payload = submission_listener_plan([_listener("smtp", 25), _listener("submissions", 465, True)])
+    assert payload == {
+        "name": "submission",
+        "bind": {"[::]:587": True},
+        "protocol": "smtp",
+        "useTls": True,
+        "tlsImplicit": False,
+    }
+
+
+def test_submission_listener_plan_keeps_existing_587():
+    from scripts.apply import submission_listener_plan
+
+    assert submission_listener_plan([_listener("mine", 587)]) is None
+    assert submission_listener_plan([{"name": "x", "bind": {"0.0.0.0:587": True}}]) is None
+
+
+def test_submission_listener_plan_avoids_name_clash():
+    from scripts.apply import submission_listener_plan
+
+    payload = submission_listener_plan([_listener("submission", 2525)])
+    assert payload["name"] == "submission-587"
+
+
+def test_smtp_banner_ok(tmp_path):
+    import socket
+    import threading
+
+    from scripts.apply import smtp_banner_ok
+
+    def serve(greeting):
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+
+        def run():
+            conn, _ = server.accept()
+            if greeting:
+                conn.sendall(greeting)
+            conn.close()
+            server.close()
+
+        threading.Thread(target=run, daemon=True).start()
+        return server.getsockname()[1]
+
+    assert smtp_banner_ok(serve(b"220 mail.test ESMTP\r\n"), timeout=2)
+    # Docker's proxy accepts, then closes without a greeting.
+    assert not smtp_banner_ok(serve(b""), timeout=2)
+
+
+def test_ensure_submission_listener_creates_and_restarts_once(monkeypatch):
+    from scripts.apply import ensure_submission_listener
+
+    calls: list = []
+    banners = iter([False, True])
+    monkeypatch.setattr("scripts.apply._jmap_list", lambda *_a: [_listener("smtp", 25)])
+
+    def fake_jmap(_config, _secrets, method_calls, **_kwargs):
+        calls.append(method_calls[0][:2])
+        return {"methodResponses": [[method_calls[0][0], {"created": {"submission": {"id": "l1"}}}, "l"]]}
+
+    monkeypatch.setattr("scripts.apply._jmap", fake_jmap)
+    monkeypatch.setattr("scripts.apply.smtp_banner_ok", lambda port: next(banners))
+    restarts: list = []
+    monkeypatch.setattr("scripts.apply.restart_stalwart_and_wait", lambda *_a: restarts.append(1) or True)
+    ensure_submission_listener(_base_config(), {})
+    assert calls[0][0] == "x:NetworkListener/set"
+    assert calls[0][1]["create"]["submission"]["bind"] == {"[::]:587": True}
+    assert restarts == [1]
+
+
+def test_ensure_submission_listener_noop_when_present(monkeypatch):
+    from scripts.apply import ensure_submission_listener
+
+    monkeypatch.setattr("scripts.apply._jmap_list", lambda *_a: [_listener("submission", 587)])
+
+    def fail(*_a, **_k):
+        raise AssertionError("no write expected")
+
+    monkeypatch.setattr("scripts.apply._jmap", fail)
+    monkeypatch.setattr("scripts.apply.restart_stalwart_and_wait", fail)
+    ensure_submission_listener(_base_config(), {})
