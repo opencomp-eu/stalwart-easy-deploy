@@ -39,6 +39,12 @@ NETWORK_OVERLAY_PATH = STATE_DIR / "compose" / "network-fixups.yml"
 OIDC_STATE_PATH = STATE_DIR / "oidc-live.json"
 IDP_WAIT_FILE = "/etc/stalwart/easydeploy-idp-wait"
 DEFAULT_INTEGRATE_NETWORK = "easydeploy-net"
+# AGPL-only build of Stalwart (no `enterprise` cargo feature); see
+# image/stalwart-agpl/ and the README. Keep in step with deploy.yaml.example
+# and scripts/config_edit.py.
+STALWART_DEFAULT_IMAGE = "ghcr.io/opencomp-eu/stalwart"
+STALWART_DEFAULT_TAG = "v0.16.27-agpl"
+STALWART_UPSTREAM_IMAGE = "stalwartlabs/stalwart"
 # Docker user-defined bridges (172.16-31) plus other container/private ranges.
 DOCKER_LAN = ipaddress.ip_network("172.16.0.0/12")
 ALLOWED_DOCKER_LAN = "172.16.0.0/12"
@@ -498,7 +504,14 @@ def bulwark_oauth_env_lines(config: dict) -> list[str]:
 
 def write_compose_env(config: dict, secrets: dict) -> None:
     stalwart = config["stalwart"]
-    image = f"{stalwart.get('image', 'docker.io/stalwartlabs/stalwart')}:{stalwart.get('tag', 'v0.16.20')}"
+    image_name = str(stalwart.get("image") or STALWART_DEFAULT_IMAGE)
+    image = f"{image_name}:{stalwart.get('tag') or STALWART_DEFAULT_TAG}"
+    if image_name.rstrip("/").endswith(STALWART_UPSTREAM_IMAGE):
+        print(
+            f"  Note: stalwart.image is {image_name}, which includes Stalwart's proprietary "
+            f"enterprise code. Set it to {STALWART_DEFAULT_IMAGE} (tag {STALWART_DEFAULT_TAG}) "
+            "for the AGPL-only build; see README."
+        )
     data_root = Path(str(stalwart["data_dir"]))
     ports = config.get("ports") or {}
     recovery_user = str(stalwart.get("recovery_admin_user") or "admin").strip() or "admin"

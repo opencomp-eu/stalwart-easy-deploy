@@ -10,6 +10,8 @@ import yaml
 
 from scripts.apply import (
     COMPOSE_PROJECT_NAME,
+    STALWART_DEFAULT_IMAGE,
+    STALWART_DEFAULT_TAG,
     _docker_time_to_epoch,
     address_is_docker_lan,
     apply_engine_identity_sidecar,
@@ -602,6 +604,41 @@ def test_write_compose_env(tmp_path, monkeypatch):
     assert "SMTP_PORT=25" in text
     assert "OAUTH_ENABLED=" not in text
 
+
+
+def test_write_compose_env_defaults_to_agpl_image(tmp_path, monkeypatch, capsys):
+    env_path = tmp_path / "compose.env"
+    monkeypatch.setattr("scripts.apply.COMPOSE_ENV_PATH", env_path)
+    monkeypatch.setattr("scripts.apply.CADDYFILE", tmp_path / "Caddyfile")
+    monkeypatch.setattr("scripts.apply.IDENTITY_SIDECAR", tmp_path / "missing-identity.yaml")
+    config = _base_config()
+    config["stalwart"].pop("image")
+    config["stalwart"].pop("tag")
+    write_compose_env(config, {"RECOVERY_ADMIN_PASSWORD": "pw", "BULWARK_SESSION_SECRET": "sess"})
+    text = env_path.read_text()
+    assert f"STALWART_IMAGE={STALWART_DEFAULT_IMAGE}:{STALWART_DEFAULT_TAG}" in text
+    assert STALWART_DEFAULT_IMAGE == "ghcr.io/opencomp-eu/stalwart"
+    assert STALWART_DEFAULT_TAG.endswith("-agpl")
+    assert "enterprise code" not in capsys.readouterr().out
+
+
+def test_write_compose_env_warns_on_upstream_image(tmp_path, monkeypatch, capsys):
+    env_path = tmp_path / "compose.env"
+    monkeypatch.setattr("scripts.apply.COMPOSE_ENV_PATH", env_path)
+    monkeypatch.setattr("scripts.apply.CADDYFILE", tmp_path / "Caddyfile")
+    monkeypatch.setattr("scripts.apply.IDENTITY_SIDECAR", tmp_path / "missing-identity.yaml")
+    write_compose_env(_base_config(), {"RECOVERY_ADMIN_PASSWORD": "pw", "BULWARK_SESSION_SECRET": "sess"})
+    assert "enterprise code" in capsys.readouterr().out
+
+
+def test_stalwart_image_defaults_agree():
+    from scripts import config_edit
+
+    example = yaml.safe_load((Path(__file__).resolve().parent.parent / "deploy.yaml.example").read_text())
+    assert example["stalwart"]["image"] == STALWART_DEFAULT_IMAGE
+    assert example["stalwart"]["tag"] == STALWART_DEFAULT_TAG
+    assert config_edit.STALWART_DEFAULT_IMAGE == STALWART_DEFAULT_IMAGE
+    assert config_edit.STALWART_DEFAULT_TAG == STALWART_DEFAULT_TAG
 
 def test_bulwark_oauth_env_lines_from_sidecar(tmp_path, monkeypatch):
     sidecar = tmp_path / "identity-provider.yaml"

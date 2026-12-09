@@ -1,0 +1,10 @@
+# BuildKit uses this instead of upstream's .dockerignore. Same allow-list,
+# plus LICENSES so the image ships the AGPL text.
+*
+!crates
+!tests
+!resources
+!.cargo
+!Cargo.lock
+!Cargo.toml
+!LICENSES
