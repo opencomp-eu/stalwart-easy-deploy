@@ -6,9 +6,13 @@ stalwart:
   hostname: mail.example.com
   # Primary email domain served by this installation
   domain: example.com
-  image: docker.io/stalwartlabs/stalwart
+  # AGPL-only build of upstream Stalwart, without the proprietary enterprise
+  # code that docker.io/stalwartlabs/stalwart includes. Built by
+  # .github/workflows/stalwart-image.yml; see README "Why our own Stalwart image".
+  # docker.io/stalwartlabs/stalwart with tag "v0.16.27" still works as an override.
+  image: ghcr.io/opencomp-eu/stalwart
   # Stay on 0.16 until Nextcloud Mail supports OIDC sign-in; see docs/stalwart-1x-upgrade.md
-  tag: "v0.16.27"
+  tag: "v0.16.27-agpl"
   data_dir: /var/lib/stalwart
   # Caddy terminates HTTPS and proxies plain HTTP to Stalwart :8080.
   # Only set https if you have a working TLS listener on stalwart:443.
