@@ -22,7 +22,7 @@ bulwark:
   enabled: true
   domain: webmail.example.com
   image: ghcr.io/bulwarkmail/webmail
-  tag: "1.25.1"
+  tag: "1.25.2"
   data_dir: /var/lib/bulwark
   app_name: Webmail
 
